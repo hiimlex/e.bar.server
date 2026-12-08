@@ -1,12 +1,14 @@
 import { get_bearer_token, handle_error } from "@utils";
 import { compare } from "bcrypt";
 import { NextFunction, Request, Response } from "express";
-import jwt, { JwtPayload, decode } from "jsonwebtoken";
+import jwt from "jsonwebtoken";
 import {
 	ATTENDANCE_COOKIE_NAME,
+	IAttendanceDocument,
 	IWaiterDocument,
 	JWT_EXPIRES_IN,
 	JWT_SECRET,
+	TAttendanceStatus,
 	TWaiter,
 } from "types";
 import {
@@ -16,6 +18,39 @@ import {
 	WaitersModel,
 } from "..";
 import { HttpException } from "../../core";
+import {
+	assert_waiter_enabled,
+	read_signed_id,
+	resolve_principal,
+	verify_access_token,
+} from "./auth.tokens";
+
+// The attendance a waiter works on must be OPEN, belong to the waiter's store and list the waiter.
+function is_usable_attendance(
+	attendance: IAttendanceDocument,
+	waiter: IWaiterDocument
+): boolean {
+	return (
+		attendance.status === TAttendanceStatus.OPEN &&
+		attendance.store.equals(waiter.store) &&
+		attendance.working_at.some((id) => id.equals(waiter._id))
+	);
+}
+
+// The attendance named by the signed attendance cookie, when the cookie is present and valid.
+async function find_attendance_from_cookie(
+	req: Request
+): Promise<IAttendanceDocument | null> {
+	const attendance_id = read_signed_id(
+		req.signedCookies?.[ATTENDANCE_COOKIE_NAME]
+	);
+
+	if (!attendance_id) {
+		return null;
+	}
+
+	return AttendancesModel.findById(attendance_id);
+}
 
 class AuthRepository {
 	async login(req: Request, res: Response): Promise<Response<void>> {
@@ -49,6 +84,10 @@ class AuthRepository {
 				throw new HttpException(400, "INVALID_PASSWORD");
 			}
 
+			if (!is_store && waiter) {
+				assert_waiter_enabled(waiter);
+			}
+
 			const access_token = jwt.sign({ id: ref._id }, JWT_SECRET, {
 				expiresIn: JWT_EXPIRES_IN,
 			});
@@ -65,16 +104,14 @@ class AuthRepository {
 		next: NextFunction
 	): Promise<Response | void> {
 		try {
-			const access_token = get_bearer_token(req);
+			const { store, waiter } = await resolve_principal(get_bearer_token(req));
 
-			if (!access_token) {
-				throw new HttpException(401, "UNAUTHORIZED");
+			if (store) {
+				res.locals.store = store;
 			}
 
-			const jwt_verify = jwt.verify(access_token, JWT_SECRET);
-
-			if (!jwt_verify) {
-				throw new HttpException(401, "UNAUTHORIZED");
+			if (waiter) {
+				res.locals.waiter = waiter;
 			}
 
 			next();
@@ -85,28 +122,9 @@ class AuthRepository {
 
 	async me(req: Request, res: Response): Promise<Response<void>> {
 		try {
-			const access_token = get_bearer_token(req);
+			const { store, waiter } = await resolve_principal(get_bearer_token(req));
 
-			if (!access_token) {
-				throw new HttpException(401, "UNAUTHORIZED");
-			}
-
-			const jwt_decoded: JwtPayload | null | string = decode(access_token, {
-				json: true,
-			});
-
-			if (!jwt_decoded) {
-				throw new HttpException(401, "UNAUTHORIZED");
-			}
-
-			const { id: entity_id } = jwt_decoded;
-
-			const store = await StoresModel.findById(entity_id);
-			const waiter = await WaitersModel.findById(entity_id);
-
-			const is_store = !!store;
-
-			return res.status(200).json({ store, waiter, is_store });
+			return res.status(200).json({ store, waiter, is_store: !!store });
 		} catch (error) {
 			return handle_error(res, error);
 		}
@@ -114,25 +132,7 @@ class AuthRepository {
 
 	async is_store(req: Request, res: Response, next: NextFunction) {
 		try {
-			const access_token = get_bearer_token(req);
-
-			if (!access_token) {
-				throw new HttpException(401, "UNAUTHORIZED");
-			}
-
-			const jwt_decoded: JwtPayload | null | string = decode(access_token, {
-				json: true,
-			});
-
-			if (!jwt_decoded) {
-				throw new HttpException(401, "UNAUTHORIZED");
-			}
-
-			const { id: store_id } = jwt_decoded;
-
-			if (!store_id) {
-				throw new HttpException(401, "UNAUTHORIZED");
-			}
+			const store_id = verify_access_token(get_bearer_token(req));
 
 			const store = await StoresModel.findById(store_id);
 
@@ -150,31 +150,15 @@ class AuthRepository {
 
 	async is_waiter(req: Request, res: Response, next: NextFunction) {
 		try {
-			const access_token = get_bearer_token(req);
-
-			if (!access_token) {
-				throw new HttpException(401, "UNAUTHORIZED");
-			}
-
-			const jwt_decoded: JwtPayload | null | string = decode(access_token, {
-				json: true,
-			});
-
-			if (!jwt_decoded) {
-				throw new HttpException(401, "UNAUTHORIZED");
-			}
-
-			const { id: waiter_id } = jwt_decoded;
-
-			if (!waiter_id) {
-				throw new HttpException(401, "UNAUTHORIZED");
-			}
+			const waiter_id = verify_access_token(get_bearer_token(req));
 
 			const waiter = await WaitersModel.findById(waiter_id);
 
 			if (!waiter) {
 				throw new HttpException(400, "WAITER_NOT_FOUND");
 			}
+
+			assert_waiter_enabled(waiter);
 
 			res.locals.waiter = waiter;
 
@@ -184,33 +168,23 @@ class AuthRepository {
 		}
 	}
 
+	// Cookies are optional: browsers that block third-party cookies never send the attendance
+	// cookie, so the store's OPEN attendance the waiter checked in to is used instead.
 	async is_on_attendance(req: Request, res: Response, next: NextFunction) {
 		try {
 			const waiter: IWaiterDocument = res.locals.waiter;
 
-			const attendance_cookie =
-				req.signedCookies[ATTENDANCE_COOKIE_NAME] ||
-				req.cookies[ATTENDANCE_COOKIE_NAME];
+			let attendance = await find_attendance_from_cookie(req);
 
-			if (!attendance_cookie) {
-				throw new HttpException(403, "FORBIDDEN");
+			if (!attendance || !is_usable_attendance(attendance, waiter)) {
+				attendance = await AttendancesModel.findOne({
+					store: waiter.store,
+					status: TAttendanceStatus.OPEN,
+					working_at: waiter._id,
+				});
 			}
 
-			const decoded_attendance = decode(attendance_cookie, { json: true });
-
-			if (!decoded_attendance) {
-				throw new HttpException(403, "FORBIDDEN");
-			}
-
-			const { id } = decoded_attendance;
-
-			const attendance = await AttendancesModel.findById(id);
-
-			if (!attendance) {
-				throw new HttpException(403, "FORBIDDEN");
-			}
-
-			if (!attendance.working_at.some((el) => el.equals(waiter._id))) {
+			if (!attendance || !is_usable_attendance(attendance, waiter)) {
 				throw new HttpException(403, "FORBIDDEN");
 			}
 

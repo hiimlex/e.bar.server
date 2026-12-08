@@ -17,8 +17,12 @@ import {
 	TAttendanceStatus,
 } from "types";
 import { AttendancesModel } from "./attendances.schema";
-import { RootFilterQuery } from "mongoose";
-import { TablesModel } from "..";
+import { QueryFilter } from "mongoose";
+import { TablesModel } from "@modules/tables/tables.schema";
+import {
+	enable_tables_for_count,
+	sync_open_attendance_tables_count,
+} from "@modules/tables/tables.sync";
 
 class AttendanceRepository {
 	async list(
@@ -29,7 +33,7 @@ class AttendanceRepository {
 			const { status, sort, sort_by } = req.query;
 
 			const store: IStoreDocument = res.locals.store;
-			const query: RootFilterQuery<TAttendance> = {
+			const query: QueryFilter<TAttendance> = {
 				store: store._id,
 			};
 
@@ -121,55 +125,20 @@ class AttendanceRepository {
 				throw new HttpException(400, "STORE_ALREADY_HAS_AN_ACTIVE_ATTENDANCE");
 			}
 
-			const payload = req.body;
-
-			const code = generate_random_code();
-
-			if (payload.tables_count) {
-				const total_tables = await TablesModel.find({
-					store: store._id,
-				}).countDocuments();
-
-				if (payload.tables_count > total_tables) {
-					for (let i = 0; i < payload.tables_count - total_tables; i++) {
-						await TablesModel.create({
-							store: store._id,
-							number: total_tables + i + 1,
-							enabled: true,
-						});
-					}
-				}
-
-				if (payload.tables_count < total_tables) {
-					await TablesModel.updateMany(
-						{
-							store: store._id,
-							number: { $gt: payload.tables_count },
-						},
-						{
-							enabled: false,
-						}
-					);
-
-					await TablesModel.updateMany(
-						{
-							store: store._id,
-							number: { $lt: payload.tables_count + 1 },
-						},
-						{
-							enabled: true,
-						}
-					);
-				}
-			}
-
+			// Only the number of tables comes from the client
 			const attendance = await AttendancesModel.create({
-				...payload,
 				store: store._id,
-				code,
+				code: generate_random_code(),
+				tables_count: req.body.tables_count,
 			});
 
-			return res.status(201).json(attendance);
+			await enable_tables_for_count(store._id, attendance.tables_count);
+			await sync_open_attendance_tables_count(store._id);
+
+			const created_attendance =
+				(await AttendancesModel.findById(attendance._id)) || attendance;
+
+			return res.status(201).json(created_attendance);
 		} catch (error) {
 			return handle_error(res, error);
 		}
@@ -181,7 +150,8 @@ class AttendanceRepository {
 
 			const id = req.params.id;
 
-			const payload = req.body;
+			// The attendance stays in the store it was created for
+			const { _id, store: _store, ...payload } = req.body;
 
 			const attendance = await AttendancesModel.findOneAndUpdate(
 				{
@@ -189,7 +159,7 @@ class AttendanceRepository {
 					store: store._id,
 				},
 				payload,
-				{ new: true }
+				{ returnDocument: "after" }
 			);
 
 			if (!attendance) {
@@ -288,7 +258,7 @@ class AttendanceRepository {
 					status: TAttendanceStatus.CLOSED,
 					closed_at: new Date(),
 				},
-				{ new: true }
+				{ returnDocument: "after" }
 			);
 
 			if (!attendance) {
@@ -333,16 +303,21 @@ class AttendanceRepository {
 				throw new HttpException(404, "ATTENDANCE_NOT_FOUND");
 			}
 
-			if (attendance.status === TAttendanceStatus.CLOSED) {
+			if (attendance.status !== TAttendanceStatus.OPEN) {
 				throw new HttpException(400, "ATTENDANCE_IS_CLOSED");
 			}
 
-			const total_tables = await TablesModel.find({
+			// Enable the lowest-numbered disabled table, or create one after the highest number
+			const disabled_table = await TablesModel.findOne({
 				store: store._id,
-			}).countDocuments();
+				enabled: false,
+			}).sort({ number: 1 });
 
-			if (attendance.tables_count === total_tables) {
-				const last_table_number = await TablesModel.find_last_number();
+			if (disabled_table) {
+				disabled_table.enabled = true;
+				await disabled_table.save();
+			} else {
+				const last_table_number = await TablesModel.find_last_number(store._id);
 
 				await TablesModel.create({
 					store: store._id,
@@ -351,24 +326,7 @@ class AttendanceRepository {
 				});
 			}
 
-			if (attendance.tables_count < total_tables) {
-				await TablesModel.findOneAndUpdate(
-					{
-						store: store._id,
-						enabled: false,
-						number: attendance.tables_count + 1,
-					},
-					{
-						enabled: true,
-					}
-				);
-			}
-
-			await attendance.updateOne({
-				$inc: {
-					tables_count: 1,
-				},
-			});
+			await sync_open_attendance_tables_count(store._id);
 
 			const updated_attendance = await AttendancesModel.findOne({
 				_id: id,

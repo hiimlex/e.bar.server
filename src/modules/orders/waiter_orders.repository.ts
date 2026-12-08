@@ -2,7 +2,7 @@ import { HttpException } from "@core/server";
 import { ProductsModel } from "@modules/products";
 import { handle_error } from "@utils/handle_error";
 import { Request, Response } from "express";
-import { RootFilterQuery, Types } from "mongoose";
+import { QueryFilter, Types } from "mongoose";
 import {
 	IAttendanceDocument,
 	IListOrdersFilters,
@@ -36,13 +36,13 @@ class WaiterOrdersRepository {
 			const attendance: IAttendanceDocument = res.locals.attendance;
 			const waiter: IWaiterDocument = res.locals.waiter;
 
-			const query: RootFilterQuery<TOrder> = {
+			const query: QueryFilter<TOrder> = {
 				requested_by: waiter._id,
 				attendance: attendance._id,
 			};
 
 			if (status && status.length > 0) {
-				const statusArr = status.split(",");
+				const statusArr = status.split(",") as TOrderStatus[];
 
 				query.status = { $in: statusArr };
 			}
@@ -81,7 +81,7 @@ class WaiterOrdersRepository {
 
 			const order_id = req.params.id;
 
-			const query: RootFilterQuery<TOrder> = {
+			const query: QueryFilter<TOrder> = {
 				_id: order_id,
 				requested_by: waiter._id,
 				attendance: attendance._id,
@@ -226,7 +226,8 @@ class WaiterOrdersRepository {
 
 			const { items } = req.body;
 
-			const order_products: TOrderProduct[] = [];
+			const order_products: Omit<TOrderProduct, "created_at" | "updated_at">[] =
+				[];
 
 			if (items && items.length > 0) {
 				for (const item of items) {

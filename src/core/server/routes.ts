@@ -10,7 +10,9 @@ import {
 	WaitersController,
 } from "@modules";
 import { PaymentsController } from "@modules/payments/payments.controller";
+import { HealthController } from "@modules/health";
 
+const health_controller = new HealthController();
 const auth_controller = new AuthController();
 const stores_controller = new StoresController();
 const products_controller = new ProductsController();
@@ -23,6 +25,7 @@ const waiter_orders_controller = new WaiterOrdersController();
 const payments_controller = new PaymentsController();
 
 export const routers = [
+	health_controller.router,
 	auth_controller.router,
 	stores_controller.router,
 	products_controller.router,

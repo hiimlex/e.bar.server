@@ -12,7 +12,7 @@ import {
 } from "types";
 import { TUploadedFile } from "types/files.model";
 import { WaitersModel } from "./waiters.schema";
-import { RootFilterQuery } from "mongoose";
+import { QueryFilter } from "mongoose";
 
 class WaitersRepository {
 	async list(
@@ -23,7 +23,7 @@ class WaitersRepository {
 			const { sort, sort_by, name, enabled } = req.query;
 
 			const store: IStoreDocument = res.locals.store;
-			const query: RootFilterQuery<TWaiter> = {
+			const query: QueryFilter<TWaiter> = {
 				store: store._id,
 			};
 

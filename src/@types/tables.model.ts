@@ -10,7 +10,7 @@ export interface ITableDocument extends Document<Types.ObjectId>, TTable {
 }
 
 export interface ITablesModel extends Model<ITableDocument> {
-	find_last_number: () => Promise<number>;
+	find_last_number: (store_id: Types.ObjectId) => Promise<number>;
 }
 
 export interface IListTablesFilters

@@ -82,8 +82,8 @@ OrderSchema.methods.populate_all = async function () {
 	return this;
 };
 
-OrderSchema.pre("save", async function () {
-	const order = this as IOrderDocument;
+OrderSchema.pre<IOrderDocument>("save", async function () {
+	const order = this;
 
 	if (order.items) {
 		order.total = order.items.reduce((acc, item) => acc + item.total, 0);

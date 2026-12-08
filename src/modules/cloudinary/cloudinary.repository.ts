@@ -3,10 +3,10 @@ import { handle_error } from "@utils/handle_error";
 import { Request, Response } from "express";
 import multer from "multer";
 import { TUploadedFile } from "types/files.model";
-import { CloudinaryStorage } from "multer-storage-cloudinary";
 import { v2 as cloudinary } from "cloudinary";
+import { CloudinaryStorage } from "./cloudinary.storage";
 
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 
 class CloudinaryRepository {
 	storage!: CloudinaryStorage;
@@ -20,11 +20,8 @@ class CloudinaryRepository {
 		});
 
 		this.storage = new CloudinaryStorage({
-			cloudinary,
-			params: {
-				folder: "uploads",
-				allowed_formats: ["jpg", "png", "jpeg"],
-			} as any,
+			folder: "uploads",
+			allowed_formats: ["jpg", "png", "jpeg"],
 		});
 
 		this.multer = multer({ storage: this.storage });

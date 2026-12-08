@@ -52,14 +52,17 @@ const TableSchema = new Schema(
 	}
 );
 
-TableSchema.statics.find_last_number = async function (): Promise<number> {
-	const last_table = await this.findOne().sort({ number: -1 });
+// Highest table number of a store (table numbers are per store), 0 when it has none
+TableSchema.statics.find_last_number = async function (
+	store_id: Types.ObjectId
+): Promise<number> {
+	const last_table = await this.findOne({ store: store_id }).sort({ number: -1 });
 	return last_table ? last_table.number : 0;
 };
 
 TableSchema.methods.populate_all = async function (): Promise<ITableDocument> {
 	await this.populate("in_use_by", "_id name phone email");
-	await this.populate("order", "_id number status customers total");
+	await this.populate("order", "_id number status customers total created_at");
 
 	return this as ITableDocument;
 };

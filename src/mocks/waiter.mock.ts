@@ -1,4 +1,4 @@
-import { faker } from "@faker-js/faker/.";
+import { faker } from "@faker-js/faker";
 import { TWaiter } from "types";
 
 export const create_mock_waiter: (
@@ -6,7 +6,7 @@ export const create_mock_waiter: (
 ) => Partial<Omit<TWaiter, "_id">> = (opt) => ({
 	name: faker.person.fullName(),
 	email: faker.internet.email(),
-	phone: +faker.number.binary(),
+	phone: +faker.string.numeric({ length: 11, allowLeadingZeros: false }),
 	password: faker.internet.password(),
 	...opt,
 });

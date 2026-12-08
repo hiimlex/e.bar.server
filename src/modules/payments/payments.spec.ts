@@ -1,5 +1,4 @@
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { test_agent } from "../../app";
 import mongoose from "mongoose";
 import {
 	Endpoints,
@@ -18,6 +17,7 @@ import {
 	create_mock_store,
 	create_mock_table,
 	create_mock_waiter,
+	test_agent,
 } from "mocks";
 
 let test_server = test_agent;
@@ -109,6 +109,7 @@ beforeAll(async () => {
 			.send(
 				create_mock_product({
 					store: c_store._id,
+					stock: 100,
 				})
 			)
 	).body;
@@ -124,6 +125,49 @@ beforeAll(async () => {
 
 	c_order = created_order_body;
 });
+
+// Opens an order on the shared table with two units of the shared product
+const create_order_with_items = async (): Promise<TOrder> => {
+	const { body: order } = await test_server
+		.post(Endpoints.WaiterOrderCreate)
+		.set("Authorization", `Bearer ${waiter_access_token}`)
+		.set("Cookie", cookie)
+		.send({
+			table_id: c_table._id,
+			customers: 4,
+		});
+
+	const { body: order_with_items } = await test_server
+		.put(Endpoints.WaiterOrderAddItem.replace(":id", order._id))
+		.set("Authorization", `Bearer ${waiter_access_token}`)
+		.set("Cookie", cookie)
+		.send({
+			items: [
+				{
+					product_id: c_product._id,
+					quantity: 2,
+				},
+			],
+		});
+
+	return order_with_items;
+};
+
+// Pays the whole order with a single payment item of the given method
+const pay_order = (order: TOrder, method: TPaymentMethod) =>
+	test_server
+		.post(Endpoints.PaymentCreate)
+		.set("Authorization", `Bearer ${waiter_access_token}`)
+		.set("Cookie", cookie)
+		.send({
+			order_id: order._id,
+			items: [
+				{
+					method,
+					received_value: order.total,
+				},
+			],
+		});
 
 afterAll(async () => {
 	const collections = mongoose.connection.collections;
@@ -149,16 +193,20 @@ describe("GET /api/payments", () => {
 
 describe("GET /api/payments/order/:order_id", () => {
 	it("should get a payment by order", async () => {
+		const order = await create_order_with_items();
+		const { body: payment } = await pay_order(order, TPaymentMethod.Cash);
+
 		const { body, statusCode } = await test_server
 			.get(
 				Endpoints.PaymentShowByOrder.replace(
 					":order_id",
-					c_order._id.toString()
+					order._id.toString()
 				)
 			)
 			.set("Authorization", `Bearer ${access_token}`);
 
 		expect(body).toBeTruthy();
+		expect(body._id).toBe(payment._id);
 		expect(statusCode).toBe(200);
 	});
 });
@@ -183,54 +231,49 @@ describe("POST /api/payments", () => {
 		const { body, statusCode } = await test_server
 			.post(Endpoints.PaymentCreate)
 			.set("Authorization", `Bearer ${waiter_access_token}`)
+			.set("Cookie", cookie)
 			.send({
-				amount: c_order.total,
-				method: TPaymentMethod.Cash,
-				cash_config: {
-					charge: 0,
-				},
-				order: c_order._id,
-				attendance: c_attendance._id,
-				store: c_store._id,
+				order_id: c_order._id,
+				items: [
+					{
+						method: TPaymentMethod.Cash,
+						received_value: c_order.total,
+					},
+				],
 			});
 
 		expect(body).toBeTruthy();
-		expect(body.method).toBe(TPaymentMethod.Cash);
-		expect(body.cash_config).toBeDefined();
+		expect(body.items).toHaveLength(1);
+		expect(body.items[0].method).toBe(TPaymentMethod.Cash);
+		expect(body.items[0].received_value).toBe(c_order.total);
+		expect(body.amount).toBe(c_order.total);
+		expect(body.remaining).toBe(0);
 		expect(statusCode).toBe(201);
 	});
 });
 
 describe("PUT /api/payments/:id", () => {
 	it("should update a payment", async () => {
-		const { body: payment } = await test_server
-			.post(Endpoints.PaymentCreate)
-			.set("Authorization", `Bearer ${waiter_access_token}`)
-			.send({
-				amount: c_order.total,
-				method: TPaymentMethod.Cash,
-				cash_config: {
-					charge: 0,
-				},
-				order: c_order._id,
-				attendance: c_attendance._id,
-				store: c_store._id,
-			});
+		const order = await create_order_with_items();
+		const { body: payment } = await pay_order(order, TPaymentMethod.Cash);
 
 		const { body, statusCode } = await test_server
-			.put(Endpoints.PaymentUpdate.replace(":id", payment._id))
+			.put(Endpoints.PaymentUpdate.replace(":payment_id", payment._id))
 			.set("Authorization", `Bearer ${waiter_access_token}`)
 			.send({
-				method: TPaymentMethod.Pix,
-				pix_config: {
-					name: "João",
-				},
+				items: [
+					{
+						method: TPaymentMethod.Pix,
+						pix_name: "João",
+						received_value: order.total,
+					},
+				],
 			});
 
 		expect(body).toBeTruthy();
-		expect(body.method).toBe(TPaymentMethod.Pix);
-		expect(body.pix_config).toBeDefined();
-		expect(body.cash_config).toBeNull();
+		expect(body.items).toHaveLength(1);
+		expect(body.items[0].method).toBe(TPaymentMethod.Pix);
+		expect(body.items[0].pix_name).toBe("João");
 		expect(statusCode).toBe(200);
 	});
 });

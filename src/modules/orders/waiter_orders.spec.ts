@@ -1,18 +1,17 @@
 import { TStore } from "@modules";
-import { test_agent } from "app";
 import {
 	create_mock_attendance,
 	create_mock_product,
 	create_mock_store,
 	create_mock_table,
 	create_mock_waiter,
+	test_agent,
 } from "mocks";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import {
 	Endpoints,
 	TAttendance,
-	TOrder,
 	TOrderStatus,
 	TProduct,
 	TTable,
@@ -129,20 +128,20 @@ describe("POST /api/w-orders", () => {
 			.set("Authorization", `Bearer ${waiter_access_token}`)
 			.set("Cookie", cookie)
 			.send({
-				table: c_table._id,
+				table_id: c_table._id,
 				customers: 4,
 			});
 
 		expect(res.status).toBe(201);
-		expect(res.body).toMatchObject<TOrder>({
-			store: created_store._id,
+		expect(res.body).toMatchObject({
+			store: { _id: created_store._id, name: created_store.name },
 			_id: expect.any(String),
-			attendance: c_attendance._id,
+			attendance: { _id: c_attendance._id, code: c_attendance.code },
 			customers: 4,
-			table: c_table._id,
+			table: { _id: c_table._id, number: c_table.number },
 			number: 1,
 			status: TOrderStatus.PENDING,
-			requested_by: c_waiter._id,
+			requested_by: { _id: c_waiter._id, name: c_waiter.name },
 		});
 	});
 });
@@ -160,7 +159,7 @@ describe("GET /api/w-orders/:id", () => {
 			.set("Authorization", `Bearer ${waiter_access_token}`)
 			.set("Cookie", cookie)
 			.send({
-				table: c_table._id,
+				table_id: c_table._id,
 				customers: 4,
 			});
 
@@ -172,7 +171,7 @@ describe("GET /api/w-orders/:id", () => {
 		expect(res.status).toBe(200);
 		expect(res.body).toHaveProperty("_id");
 		expect(res.body).toHaveProperty("store");
-		expect(res.body.store).toBe(created_store._id);
+		expect(res.body.store._id).toBe(created_store._id);
 	});
 });
 
@@ -183,7 +182,7 @@ describe("PUT /api/w-orders/cancel/:id", () => {
 			.set("Authorization", `Bearer ${waiter_access_token}`)
 			.set("Cookie", cookie)
 			.send({
-				table: c_table._id,
+				table_id: c_table._id,
 				customers: 4,
 			});
 
@@ -205,7 +204,7 @@ describe("PUT /api/w-orders/:id", () => {
 			.set("Authorization", `Bearer ${waiter_access_token}`)
 			.set("Cookie", cookie)
 			.send({
-				table: c_table._id,
+				table_id: c_table._id,
 				customers: 4,
 			});
 

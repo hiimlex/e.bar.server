@@ -1,8 +1,7 @@
-import { create_mock_store } from "mocks";
+import { create_mock_store, test_agent } from "mocks";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import { Endpoints } from "types";
-import { test_agent } from "../../app";
 
 const test_server = test_agent;
 let mongo_server: MongoMemoryServer;

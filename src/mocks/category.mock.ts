@@ -1,4 +1,4 @@
-import { faker } from "@faker-js/faker/.";
+import { faker } from "@faker-js/faker";
 import { TCategory } from "types";
 
 export const create_mock_category: () => Omit<

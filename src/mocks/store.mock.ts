@@ -5,7 +5,7 @@ import { faker } from "@faker-js/faker";
 export const create_mock_store: () => TStore = () => ({
 	name: faker.person.fullName(),
 	email: faker.internet.email(),
-	phone: +faker.number.binary(255),
+	phone: +faker.string.numeric({ length: 11, allowLeadingZeros: false }),
 	bio: faker.lorem.paragraph(),
 	password: "Store Password",
 	address: {
@@ -19,7 +19,7 @@ export const create_mock_store: () => TStore = () => ({
 	},
 	// avatar: "Store Avatar",
 	enabled: false,
-	createdAt: new Date(),
-	updatedAt: new Date(),
+	created_at: new Date(),
+	updated_at: new Date(),
 	_id: new Types.ObjectId(),
 });

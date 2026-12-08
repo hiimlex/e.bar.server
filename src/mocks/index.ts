@@ -7,3 +7,4 @@ export * from "./store.mock";
 export * from "./table.mock";
 export * from "./waiter.mock";
 export * from "./attendance.mock";
+export * from "./test_agent.mock";

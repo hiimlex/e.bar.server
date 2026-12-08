@@ -71,7 +71,7 @@ class StoresRepository {
 			}
 
 			const store = await StoresModel.findOneAndUpdate({ _id: id }, body, {
-				new: true,
+				returnDocument: "after",
 			});
 
 			return res.status(201).json(store);
@@ -96,7 +96,7 @@ class StoresRepository {
 				{ _id: store_id },
 				body,
 				{
-					new: true,
+					returnDocument: "after",
 				}
 			);
 

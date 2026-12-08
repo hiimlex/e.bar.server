@@ -1,4 +1,4 @@
-import { faker } from "@faker-js/faker/.";
+import { faker } from "@faker-js/faker";
 import { TProduct } from "types";
 import { Types } from "mongoose";
 
@@ -15,8 +15,8 @@ export const create_mock_product: (opt?: Partial<TProduct>) => Omit<TProduct, "_
 	},
 	price: +faker.commerce.price(),
 	stock: +faker.commerce.price(),
-	createdAt: new Date(),
+	created_at: new Date(),
 	enabled: true,
-	updatedAt: new Date(),
+	updated_at: new Date(),
 	...opt,
 });

@@ -1,10 +1,10 @@
-import { test_agent } from "app";
 import { Request, Response } from "express";
 import {
 	create_mock_product,
 	create_mock_store,
 	mock_request,
 	mock_response,
+	test_agent,
 } from "mocks";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose, { Types } from "mongoose";

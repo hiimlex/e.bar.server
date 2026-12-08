@@ -1,9 +1,9 @@
 import { TStore } from "@modules/stores";
-import { server, test_agent } from "app";
 import {
 	create_mock_attendance,
 	create_mock_store,
 	create_mock_waiter,
+	test_agent,
 } from "mocks";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose from "mongoose";

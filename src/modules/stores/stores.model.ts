@@ -105,10 +105,8 @@ StoreSchema.methods.has_active_attendance =
 		return !!attendance;
 	};
 
-StoreSchema.pre("save", async function (next) {
+StoreSchema.pre("save", async function () {
 	// const store = this;
-
-	next();
 });
 
 const StoresModel: IStoresModel = model<IStoreDocument, IStoresModel>(

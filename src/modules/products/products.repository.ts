@@ -2,7 +2,7 @@ import { HttpException } from "@core/server";
 import { IStoreDocument } from "@modules/stores";
 import { handle_error } from "@utils/handle_error";
 import { Request, Response } from "express";
-import { RootFilterQuery } from "mongoose";
+import { QueryFilter } from "mongoose";
 import { IListProductsFilters, TProduct } from "types";
 import { TUploadedFile } from "types/files.model";
 import { TFile } from "../cloudinary";
@@ -27,7 +27,7 @@ class ProductsRepository {
 			} = req.query;
 
 
-			const query: RootFilterQuery<TProduct> = {
+			const query: QueryFilter<TProduct> = {
 				stock: { $gt: 0 },
 			};
 

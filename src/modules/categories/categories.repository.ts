@@ -4,7 +4,7 @@ import { CategoriesModel } from "./categories.schema";
 import { HttpException } from "@core/server";
 import { IStoreDocument } from "..";
 import { IListCategoriesFilters, TCategory } from "types";
-import { RootFilterQuery } from "mongoose";
+import { QueryFilter } from "mongoose";
 
 class CategoriesRepository {
 	async list(
@@ -14,7 +14,7 @@ class CategoriesRepository {
 		try {
 			const { store_id } = req.query;
 
-			const query: RootFilterQuery<TCategory> = {};
+			const query: QueryFilter<TCategory> = {};
 
 			if (store_id) {
 				query.store = store_id;

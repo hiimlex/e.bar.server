@@ -1,8 +1,9 @@
 import { HttpException } from "@core/server";
 import { handle_error } from "@utils/handle_error";
 import { Request, Response } from "express";
-import { FilterQuery } from "mongoose";
+import { QueryFilter } from "mongoose";
 import {
+	IListPayments,
 	IPaginationResponse,
 	IWaiterDocument,
 	TAttendance,
@@ -16,13 +17,13 @@ import { PaymentsModel } from "./payments.schema";
 
 class PaymentsRepository {
 	async list(
-		req: Request,
+		req: Request<any, any, any, IListPayments>,
 		res: Response<IPaginationResponse<TPayment>>
 	): Promise<Response<IPaginationResponse<TPayment>>> {
 		try {
 			const { store_id } = req.query;
 
-			const query: FilterQuery<TPayment> = {
+			const query: QueryFilter<TPayment> = {
 				store: store_id,
 			};
 

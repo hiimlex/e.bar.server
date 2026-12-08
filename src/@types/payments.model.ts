@@ -22,5 +22,5 @@ export interface IPaymentsModel
 export interface IListPayments
 	extends ISortFilter<"amount">,
 		IPaginationFilters {
-	store_id: string;
+	store_id?: string;
 }

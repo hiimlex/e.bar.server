@@ -1,4 +1,7 @@
 export enum Endpoints {
+	// Health
+	Health = "/api/health",
+
 	// Auth
 	AuthLogin = "/api/auth/login",
 	AuthMe = "/api/auth/me",
